@@ -3,25 +3,26 @@
  * 缓存静态资源，支持离线访问
  */
 
-const CACHE_NAME = 'math-grade1-2-v1';
+const CACHE_PREFIX = `math-grade1-2:${self.registration.scope}:`;
+const CACHE_NAME = CACHE_PREFIX + 'v2';
 
 // 要缓存的资源
 const STATIC_ASSETS = [
-  '/',
-  '/index.html',
-  '/learn.html',
-  '/flashcard.html',
-  '/roots.html',
-  '/progress.html',
-  '/root-detail.html',
-  '/css/minimal.css',
-  '/js/siteConfig.js',
-  '/js/wordData.js',
-  '/js/storage.js',
-  '/manifest.json',
-  '/icon-192.png',
-  '/icon-512.png'
-];
+  './',
+  './index.html',
+  './learn.html',
+  './flashcard.html',
+  './roots.html',
+  './progress.html',
+  './root-detail.html',
+  './css/minimal.css',
+  './js/siteConfig.js',
+  './js/wordData.js',
+  './js/storage.js',
+  './manifest.json',
+  './icon-192.png',
+  './icon-512.png'
+].map(path => new URL(path, self.registration.scope).href);
 
 /**
  * 安装Service Worker
@@ -50,7 +51,7 @@ self.addEventListener('activate', (event) => {
       .then((cacheNames) => {
         return Promise.all(
           cacheNames
-            .filter((name) => name !== CACHE_NAME)
+            .filter((name) => name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME)
             .map((name) => caches.delete(name))
         );
       })
@@ -65,50 +66,16 @@ self.addEventListener('activate', (event) => {
  * 优先从缓存返回，缓存不存在则请求网络
  */
 self.addEventListener('fetch', (event) => {
-  // 忽略非GET请求
-  if (event.request.method !== 'GET') {
-    return;
-  }
+  if (event.request.method !== 'GET') return;
 
-  // 忽略Chrome扩展和其他非http请求
-  if (!event.request.url.startsWith('http')) {
-    return;
-  }
+  const url = new URL(event.request.url);
+  // 知识点编号由页面读取，同一页面共用离线文件。
+  if (event.request.mode === 'navigate') url.search = '';
+  if (!STATIC_ASSETS.includes(url.href)) return;
 
   event.respondWith(
-    caches.match(event.request)
-      .then((cachedResponse) => {
-        if (cachedResponse) {
-          // 缓存存在，直接返回
-          return cachedResponse;
-        }
-
-        // 缓存不存在，请求网络
-        return fetch(event.request)
-          .then((networkResponse) => {
-            // 检查是否是有效的响应
-            if (!networkResponse || networkResponse.status !== 200 || networkResponse.type !== 'basic') {
-              return networkResponse;
-            }
-
-            // 克隆响应以便缓存
-            const responseToCache = networkResponse.clone();
-
-            caches.open(CACHE_NAME)
-              .then((cache) => {
-                cache.put(event.request, responseToCache);
-              });
-
-            return networkResponse;
-          })
-          .catch(() => {
-            // 网络请求失败，返回离线页面
-            if (event.request.mode === 'navigate') {
-              return caches.match('/index.html');
-            }
-            return null;
-          });
-      })
+    caches.match(url.href, { cacheName: CACHE_NAME })
+      .then(response => response || fetch(event.request))
   );
 });
 
@@ -120,8 +87,8 @@ self.addEventListener('push', (event) => {
     const data = event.data.json();
     const options = {
       body: data.body || '有新内容更新！',
-      icon: '/icon-192.png',
-      badge: '/icon-192.png',
+      icon: './icon-192.png',
+      badge: './icon-192.png',
       vibrate: [100, 50, 100],
       data: {
         dateOfArrival: Date.now(),
@@ -142,6 +109,6 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
 
   event.waitUntil(
-    clients.openWindow('/')
+    clients.openWindow(self.registration.scope)
   );
 });

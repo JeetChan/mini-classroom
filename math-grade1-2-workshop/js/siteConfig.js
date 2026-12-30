@@ -38,3 +38,9 @@ const siteConfig = {
     secondary: "闪卡快速复习"
   }
 };
+
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('./sw.js').catch(error => {
+    console.error('离线资源注册失败：', error);
+  });
+}
